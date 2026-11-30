@@ -12,7 +12,7 @@ import (
 
 // pyengine.py is shared with LvW-harness and glyphium; change all three copies together and
 // update this hash.
-const pyengineSHA256 = "c856807a7e66a3dc6410a21868c9c6109716ceb6343632055e86aa37bdf23706"
+const pyengineSHA256 = "853b076b720d88c9c514831babc1d31ddface025595a3c36b503f6c4a0f2695f"
 
 func TestPyengineIsTheSharedCopy(t *testing.T) {
 	sum := sha256.Sum256(pyengine)

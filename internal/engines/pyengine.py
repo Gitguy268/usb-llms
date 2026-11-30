@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ARGS = None
 LOCK = threading.Lock()  # one generation at a time, like llama-server with one slot
 CHAT = None
+THINK_SWITCH = False  # the model's chat template has Qwen3's enable_thinking switch
 WHISPER = None
 
 
@@ -48,6 +49,8 @@ def load_chat():
         from llama_cpp import Llama
 
         llm = Llama(model_path=ARGS.model, n_ctx=ARGS.ctx, n_gpu_layers=-1, flash_attn=True, verbose=False)
+        global THINK_SWITCH
+        THINK_SWITCH = "enable_thinking" in (llm.metadata.get("tokenizer.chat_template") or "")
 
         def chat(messages, max_tokens, temperature, stream_cb):
             if not stream_cb:
@@ -195,6 +198,10 @@ class Handler(BaseHTTPRequestHandler):
         if chat is None:
             return self.reply(409, {"error": {"message": "no chat model loaded (start with --model)"}})
         messages = [{"role": m.get("role", "user"), "content": text_of(m.get("content"))} for m in body.get("messages", [])]
+        # Like llama-server and omni, answer without a thinking phase unless asked ("think": true).
+        # llama-cpp-python can't pass template switches, so this uses Qwen3's /no_think soft switch.
+        if THINK_SWITCH and not body.get("think") and messages and messages[-1]["role"] == "user":
+            messages[-1]["content"] += " /no_think"
         max_tokens = int(body.get("max_tokens") or body.get("max_completion_tokens") or 1024)
         temperature = float(body.get("temperature", 0.7))
         model = os.path.basename(ARGS.model)
