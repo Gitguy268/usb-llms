@@ -7,6 +7,7 @@ USB LLMS is MIT licensed (see [LICENSE](LICENSE)). It builds on the work below. 
 | Module | Licence | Used for |
 |---|---|---|
 | [charmbracelet/bubbletea, bubbles, lipgloss, colorprofile, x/ansi, x/cellbuf, x/term](https://github.com/charmbracelet) | MIT | the terminal interface |
+| [gookit/color](https://github.com/gookit/color) v1.6.0 | MIT | colours in plain command output (off for pipes and with `NO_COLOR`) |
 | [klauspost/compress](https://github.com/klauspost/compress) | BSD-3-Clause and others (see its LICENSE) | unpacking `.tar.zst` engine archives |
 | [skip2/go-qrcode](https://github.com/skip2/go-qrcode) | MIT | the QR code for `web --lan` |
 | atotto/clipboard | BSD-3-Clause | terminal interface dependency |
@@ -30,6 +31,9 @@ USB LLMS is MIT licensed (see [LICENSE](LICENSE)). It builds on the work below. 
 | Software | Licence | When |
 |---|---|---|
 | [Ollama](https://github.com/ollama/ollama) | MIT | `usb-llms setup`. This is the engine |
+| [omni.cpp](https://github.com/Gitguy268/omni.cpp) (rolling `latest` release; on macOS with [MLX](https://github.com/ml-explore/mlx), MIT) | MIT | `usb-llms engine install omni`; checked against the sha256 digest GitHub publishes |
+| [shimmy](https://github.com/Michael-A-Kuykendall/shimmy) v2.6.7 | Apache-2.0 | `usb-llms engine install shimmy`; checked against the sha256 digest GitHub publishes |
+| [llama-cpp-python](https://github.com/abetlen/llama-cpp-python), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (with [CTranslate2](https://github.com/OpenNMT/CTranslate2)) and [pydantic-monty](https://github.com/pydantic/monty) 1.7.0 | MIT; Monty also Python-2.0.1 and Apache-2.0 parts | `usb-llms engine install python`, in a uv-made env on the drive; run by our own `internal/engines/pyengine.py` |
 | [Open WebUI](https://github.com/open-webui/open-webui) | [Open WebUI License](https://github.com/open-webui/open-webui/blob/main/LICENSE), a custom licence with a branding clause | `usb-llms webui install`. Installed unmodified from PyPI with its branding intact. Never bundled or restyled |
 | [uv](https://github.com/astral-sh/uv) | MIT or Apache-2.0 | `usb-llms webui install` |
 | Python | PSF-2.0 | `usb-llms webui install` |
@@ -53,6 +57,7 @@ USB LLMS was written from scratch. These projects supplied the ideas.
 | [techjarves/USB-Uncensored-LLM](https://github.com/techjarves/USB-Uncensored-LLM) | **No licence (all rights reserved).** Nothing was copied: not its code, chat page, model list or prompts | one shared model folder used by every system, a phone-friendly local web chat |
 | [techjarves/Portable-AI-USB](https://github.com/techjarves/Portable-AI-USB) (MIT, © 2026) | MIT | running from an exFAT stick, leaving no trace on the host, choosing models at setup |
 | [odysseus](https://github.com/odysseus-dev/odysseus) | **AGPL-3.0** | the RAM fit warning, seen via LvW-harness. Ideas only |
+| [eyez](https://github.com/tech-thinker/eyez) | **GPL-3.0** | showing pictures inside the terminal: `usb-llms make image` draws the result in iTerm2, WezTerm, kitty and Ghostty. Ideas only |
 
 The model spec syntax (`hf:`, `gh:`) follows [LvW-harness](https://github.com/Gitguy268/LvW-harness), by the same author, so one spec works in both tools.
 

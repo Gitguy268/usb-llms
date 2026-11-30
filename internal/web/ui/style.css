@@ -192,3 +192,6 @@ figure.media model-viewer { width: 100%; height: 260px; background: var(--you); 
 figure.media blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--tape); background: var(--you); }
 figure.media figcaption { font-size: 13px; }
 @media (max-width: 720px) { .chips { padding: 0 16px; } }
+button.run { margin: 2px 0 8px; font-size: 0.85em; }
+pre.run-out { border-left: 3px solid var(--tape); }
+#chat-engine { flex: 0 1 auto; width: auto; }

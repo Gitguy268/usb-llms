@@ -20,6 +20,7 @@ import (
 
 	"github.com/Gitguy268/usb-llms/internal/drive"
 	"github.com/Gitguy268/usb-llms/internal/engine"
+	"github.com/Gitguy268/usb-llms/internal/engines"
 	"github.com/Gitguy268/usb-llms/internal/lvw"
 	"github.com/Gitguy268/usb-llms/internal/models"
 	"github.com/Gitguy268/usb-llms/internal/netguard"
@@ -65,6 +66,9 @@ Modes:
 The engine:
   usb-llms serve               run the engine in this terminal until Ctrl+C
   usb-llms start | stop | status
+  usb-llms engine [use|install NAME]
+                               run downloaded models on Ollama (built in), omni.cpp, shimmy (Rust)
+                               or Python (llama-cpp-python); each reads the same files
 
 Other interfaces:
   usb-llms webui install|start [--no-open]
@@ -117,6 +121,9 @@ func run(args []string) error {
 		return nil
 	case "stop":
 		if len(args) == 0 {
+			for _, n := range engines.Extra {
+				_ = engines.Stop(d, n)
+			}
 			return engine.Stop(d)
 		}
 		return passthrough(d, cmd, args)
@@ -132,6 +139,8 @@ func run(args []string) error {
 		return passthrough(d, cmd, args)
 	case "mode":
 		return mode(d, args)
+	case "engine", "engines":
+		return engineCmd(d, args)
 	case "remote":
 		return remote(d, args)
 	case "web":

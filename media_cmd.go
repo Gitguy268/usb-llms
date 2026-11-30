@@ -278,6 +278,7 @@ func runMake(d *drive.Drive, req media.Request, out string) error {
 		}
 		path = out
 	}
+	showInline(path)
 	fmt.Println(path)
 	return nil
 }

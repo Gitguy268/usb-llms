@@ -80,7 +80,9 @@ type Remote struct {
 // Config is data/config.json.
 type Config struct {
 	// Mode is "online", "offline", or empty: offline once a model exists, online until then.
-	Mode    string   `json:"mode,omitempty"`
+	Mode string `json:"mode,omitempty"`
+	// Engine runs downloaded models: "ollama" (empty means the same), "omni", "shimmy" or "python".
+	Engine  string   `json:"engine,omitempty"`
 	Remotes []Remote `json:"remotes,omitempty"`
 	Media   Media    `json:"media,omitzero"`
 }
