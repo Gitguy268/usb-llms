@@ -1,6 +1,7 @@
 package engines
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -15,7 +16,8 @@ import (
 const pyengineSHA256 = "853b076b720d88c9c514831babc1d31ddface025595a3c36b503f6c4a0f2695f"
 
 func TestPyengineIsTheSharedCopy(t *testing.T) {
-	sum := sha256.Sum256(pyengine)
+	// Windows checkouts may turn LF into CRLF; the copies are compared as LF text.
+	sum := sha256.Sum256(bytes.ReplaceAll(pyengine, []byte("\r\n"), []byte("\n")))
 	if got := hex.EncodeToString(sum[:]); got != pyengineSHA256 {
 		t.Fatalf("pyengine.py differs from the shared copy (sha256 %s); update it in LvW-harness and glyphium too", got)
 	}
