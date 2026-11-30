@@ -13,6 +13,7 @@ import (
 	"github.com/Gitguy268/usb-llms/internal/chat"
 	"github.com/Gitguy268/usb-llms/internal/drive"
 	"github.com/Gitguy268/usb-llms/internal/engine"
+	"github.com/Gitguy268/usb-llms/internal/engines"
 	"github.com/Gitguy268/usb-llms/internal/models"
 	"github.com/Gitguy268/usb-llms/internal/netguard"
 	"github.com/Gitguy268/usb-llms/internal/sys"
@@ -159,12 +160,47 @@ func (m *model) homeItems() []item {
 		item{"Add a model", func(m *model) tea.Cmd { m.screen, m.cursor = scrCatalog, 0; return nil }},
 		item{"Create a picture, video, speech, music or 3D model", func(m *model) tea.Cmd { m.action = ActionCreate; return tea.Quit }},
 		item{mode, func(m *model) tea.Cmd { return m.toggleMode() }},
+		item{"Engine: " + string(engines.Current(m.d)) + " (switch to the next installed one)", func(m *model) tea.Cmd { return m.nextEngine() }},
 		item{"Open the web interface", func(m *model) tea.Cmd { m.action = ActionWeb; return tea.Quit }},
 		item{"Open the app window", func(m *model) tea.Cmd { m.action = ActionApp; return tea.Quit }},
 		item{"Open Open WebUI", func(m *model) tea.Cmd { m.action = ActionWebUI; return tea.Quit }},
 		item{"Run LvW-harness", func(m *model) tea.Cmd { m.action = ActionLvw; return tea.Quit }},
 		item{"Quit", func(m *model) tea.Cmd { return tea.Quit }},
 	)
+}
+
+// nextEngine moves to the next engine that is on the drive (ollama, omni, shimmy, python).
+func (m *model) nextEngine() tea.Cmd {
+	d := m.d
+	return func() tea.Msg {
+		cur := engines.Current(d)
+		at := 0
+		for i, n := range engines.All {
+			if n == cur {
+				at = i
+			}
+		}
+		next := engines.Ollama
+		for i := 1; i <= len(engines.All); i++ {
+			n := engines.All[(at+i)%len(engines.All)]
+			if _, ok := engines.Binary(d, n); ok || n == engines.Ollama {
+				next = n
+				break
+			}
+		}
+		cfg, err := d.LoadConfig()
+		if err != nil {
+			return opMsg{err: err}
+		}
+		cfg.Engine = string(next)
+		if next == engines.Ollama {
+			cfg.Engine = ""
+		}
+		if err := d.SaveConfig(cfg); err != nil {
+			return opMsg{err: err}
+		}
+		return opMsg{text: "Models now run on " + string(next) + ". Install others with usb-llms engine install omni|shimmy|python."}
+	}
 }
 
 func (m *model) toggleMode() tea.Cmd {

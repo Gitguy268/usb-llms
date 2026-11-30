@@ -39,11 +39,25 @@ async function stream(path, body, onLine, signal) {
 }
 
 /** Paragraphs and fenced code. Built from text nodes, so a reply can't inject markup. */
-function renderText(node, text) {
+function renderText(node, text, runnable = node.classList.contains("assistant")) {
   node.replaceChildren();
   text.split(/```/).forEach((part, i) => {
     if (i % 2) {
-      node.append(el("pre", {}, el("code", { textContent: part.replace(/^[^\n]*\n/, "") })));
+      const code = part.replace(/^[^\n]*\n/, "");
+      const pre = el("pre", {}, el("code", { textContent: code }));
+      node.append(pre);
+      // Python from a reply can run in the Monty sandbox (no files, network or processes).
+      if (runnable && /^python\b|^py\b/.test(part)) {
+        const out = el("pre", { className: "run-out", hidden: true });
+        const run = el("button", { className: "plain run", textContent: "Run (sandboxed)", onclick: async () => {
+          run.disabled = true;
+          try { out.textContent = (await api("python", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })).output; }
+          catch (err) { out.textContent = err.message; }
+          out.hidden = false;
+          run.disabled = false;
+        } });
+        node.append(run, out);
+      }
     } else if (part.trim()) {
       for (const para of part.trim().split(/\n{2,}/)) {
         const p = el("p");
@@ -94,6 +108,8 @@ async function refreshStatus() {
   $("mode").setAttribute("aria-checked", String(s.online));
   $("mode-text").textContent = s.online ? "Online" : "Offline";
   $("engine-text").textContent = s.engineInstalled ? `Engine ${s.engineVersion} on ${s.platform}` : `No engine for ${s.platform}`;
+  $("chat-engine").replaceChildren(...(s.chatEngines || []).map((e) => el("option", { value: e.name, textContent: e.installed ? e.name : `${e.name} (not installed)`, title: e.about, disabled: !e.installed })));
+  $("chat-engine").value = s.chatEngine || "ollama";
   renderBar();
 }
 
@@ -286,6 +302,14 @@ $("add").addEventListener("submit", (e) => {
   $("progress-bar").style.display = "";
   if ($("spec").value.trim()) pull($("spec").value.trim());
 });
+$("chat-engine").onchange = async () => {
+  try {
+    await api("engine", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("chat-engine").value }) });
+  } catch (err) {
+    addMessage("error", err.message);
+  }
+  await refreshStatus();
+};
 $("mode").onclick = async () => {
   const online = $("mode").getAttribute("aria-checked") !== "true";
   $("mode").disabled = true;

@@ -143,7 +143,26 @@ usb-llms pull llama3.2                                  # the Ollama library
 usb-llms rm mine
 ```
 
-The `hf:` and `gh:` forms are the same as in [LvW-harness](https://github.com/Gitguy268/LvW-harness), and full `huggingface.co` and `github.com` links work too. Only GGUF models run. Set `HF_TOKEN` or `GITHUB_TOKEN` for gated or private models and to get around GitHub's rate limit.
+The `hf:` and `gh:` forms are the same as in [LvW-harness](https://github.com/Gitguy268/LvW-harness), and full `huggingface.co` and `github.com` links work too. Only GGUF models run.
+
+### Engines
+
+Ollama runs the models unless you choose another engine. The others read the same GGUF files Ollama keeps on the drive, so switching engines never copies a model.
+
+| Engine | What it is | Port |
+|---|---|---|
+| `ollama` | [Ollama](https://github.com/ollama/ollama), added by `usb-llms setup` | 11435 |
+| `omni` | [omni.cpp](https://github.com/Gitguy268/omni.cpp) (C++); Llama and Qwen models run on Apple's MLX on Apple silicon | 11441 |
+| `shimmy` | [shimmy](https://github.com/Michael-A-Kuykendall/shimmy) (Rust); its authors test it on Qwen3 and Llama 3.2 | 11442 |
+| `python` | llama-cpp-python in a Python env on the drive, with faster-whisper and the [Monty](https://github.com/pydantic/monty) sandbox | 11443 |
+
+```sh
+usb-llms engine                 # what is installed and which one runs models
+usb-llms engine install omni    # online: put omni for this computer on the drive
+usb-llms engine use omni
+```
+
+The web interface has an Engine menu next to the model, and the terminal interface an Engine line. With the Python engine installed, Python code in a reply gets a Run button that runs it in Monty's sandbox, with no access to files, the network or other programs. Set `HF_TOKEN` or `GITHUB_TOKEN` for gated or private models and to get around GitHub's rate limit.
 
 <details>
 <summary>The catalogue</summary>
@@ -261,6 +280,7 @@ What I've tested for version 0.1.0:
 | Web, app window and terminal | a browser test, a headless window test and a pseudo-terminal test, each with a real model reply |
 | Open WebUI | a full install on exFAT (3.5 GB), a clean first start with outside network blocked, its page in a browser, and a chat through it |
 | LvW-harness | run from the drive with a real reply. A tool call went through, but the 0.5B test model sent empty arguments, so real tool work with a small local model is unproven |
+| Engines | on macOS (Apple silicon) in an APFS folder: omni, shimmy and the Python engine installed from their downloads, and a real reply from Qwen3 0.6B through each, from the same file Ollama pulled; the sandboxed Run button in a browser test |
 | Media | on macOS (Apple silicon) in an APFS folder, not the exFAT image: speech, transcription, a voice note in chat, SD 1.5 images and TripoSR picture to 3D. The remote fallback has unit tests against a fake server |
 
 | Not tested | Note |
@@ -270,6 +290,7 @@ What I've tested for version 0.1.0:
 | A real USB stick | only an exFAT disk image. Real sticks are slower, and first starts can take minutes |
 | Intel Macs, NVIDIA and AMD GPUs, Linux x64 | I don't have that hardware |
 | `web --lan` from a second device | the token rules and QR code were only tested on one machine |
+| omni, shimmy and Python on the exFAT image, Linux and Windows | omni has no Windows build; shimmy on models other than Qwen3 and Llama 3.2 |
 | Wan video, ACE-Step music, the remote fallback with a real key | video has a unit test of its request; music has none |
 
 ## Build

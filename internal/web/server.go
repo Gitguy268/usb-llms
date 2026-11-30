@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/Gitguy268/usb-llms/internal/chat"
 	"github.com/Gitguy268/usb-llms/internal/drive"
 	"github.com/Gitguy268/usb-llms/internal/engine"
+	"github.com/Gitguy268/usb-llms/internal/engines"
 	"github.com/Gitguy268/usb-llms/internal/models"
 	"github.com/Gitguy268/usb-llms/internal/netguard"
 	"github.com/Gitguy268/usb-llms/internal/sys"
@@ -62,6 +64,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/catalog", s.catalog)
 	mux.HandleFunc("POST /api/pull", s.pull)
 	mux.HandleFunc("POST /api/mode", s.setMode)
+	mux.HandleFunc("POST /api/engine", s.setEngine)
+	mux.HandleFunc("POST /api/python", s.runPython)
 	mux.HandleFunc("GET /api/chats", s.listChats)
 	mux.HandleFunc("GET /api/chats/{id}", s.getChat)
 	mux.HandleFunc("DELETE /api/chats/{id}", s.deleteChat)
@@ -141,7 +145,66 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		"engineInstalled": installed, "engineVersion": man.Version, "engineVariant": man.Variant,
 		"engineRunning": running, "enginePort": st.Port, "freeBytes": free, "ramBytes": sys.RAMBytes(),
 		"remotes": len(cfg.Remotes), "webuiInstalled": webui.Installed(s.Drive), "webuiPort": webui.Port,
+		"chatEngine": engines.Current(s.Drive), "chatEngines": engineList(s.Drive),
 	})
+}
+
+func engineList(d *drive.Drive) []map[string]any {
+	out := []map[string]any{}
+	for _, n := range engines.All {
+		_, ok := engines.Binary(d, n)
+		out = append(out, map[string]any{"name": n, "installed": ok || n == engines.Ollama, "about": engines.About(n)})
+	}
+	return out
+}
+
+// setEngine chooses what runs downloaded models: ollama, omni, shimmy or python.
+func (s *Server) setEngine(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	n, err := engines.Parse(in.Name)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cfg, err := s.Drive.LoadConfig()
+	if err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	cfg.Engine = string(n)
+	if n == engines.Ollama {
+		cfg.Engine = ""
+	}
+	if err := s.Drive.SaveConfig(cfg); err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, map[string]any{"engine": n})
+}
+
+// runPython runs a snippet from a reply in the Monty sandbox: no files, network or processes.
+func (s *Server) runPython(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	out, err := engines.RunPython(r.Context(), s.Drive, in.Code)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	writeJSON(w, map[string]string{"output": out})
 }
 
 func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/Gitguy268/usb-llms/internal/drive"
+	"github.com/Gitguy268/usb-llms/internal/engines"
 	"github.com/Gitguy268/usb-llms/internal/netguard"
 )
 
@@ -141,6 +142,14 @@ func Stream(ctx context.Context, d *drive.Drive, engineURL, model string, messag
 	if strings.HasPrefix(model, RemotePrefix) {
 		return streamRemote(ctx, d, model, messages, onDelta)
 	}
+	// Another engine on the drive runs the same GGUF file Ollama keeps.
+	if n := engines.Current(d); n != engines.Ollama {
+		s, err := engines.Ensure(d, n, model)
+		if err != nil {
+			return err
+		}
+		return streamOpenAI(ctx, netguard.Local(), s.URL()+"/chat/completions", "", string(n), s.ID, remoteMessages(d, messages), onDelta)
+	}
 	raw, _ := json.Marshal(map[string]any{"model": model, "messages": engineMessages(d, messages), "stream": true})
 	req, err := http.NewRequestWithContext(ctx, "POST", engineURL+"/api/chat", bytes.NewReader(raw))
 	if err != nil {
@@ -222,8 +231,13 @@ func streamRemote(ctx context.Context, d *drive.Drive, model string, messages []
 	if err != nil {
 		return err
 	}
-	raw, _ := json.Marshal(map[string]any{"model": id, "messages": remoteMessages(d, messages), "stream": true})
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(r.URL, "/")+"/chat/completions", bytes.NewReader(raw))
+	return streamOpenAI(ctx, netguard.Client(d.Online()), strings.TrimRight(r.URL, "/")+"/chat/completions", key, name, id, remoteMessages(d, messages), onDelta)
+}
+
+// streamOpenAI streams an OpenAI-style chat completion (a remote service or a local engine).
+func streamOpenAI(ctx context.Context, client *http.Client, endpoint, key, name, model string, messages any, onDelta func(string)) error {
+	raw, _ := json.Marshal(map[string]any{"model": model, "messages": messages, "stream": true})
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -231,7 +245,7 @@ func streamRemote(ctx context.Context, d *drive.Drive, model string, messages []
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
-	res, err := netguard.Client(d.Online()).Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}
