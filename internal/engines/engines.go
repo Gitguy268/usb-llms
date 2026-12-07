@@ -1,6 +1,9 @@
-// Package engines runs downloaded models on engines other than Ollama: omni.cpp, shimmy (Rust)
-// and a Python engine (llama-cpp-python, faster-whisper and the Monty sandbox). They read the same
-// GGUF files Ollama keeps on the drive, so a model is stored once whichever engine runs it.
+// Package engines runs downloaded models on engines other than Ollama: omni.cpp, shimmy (Rust),
+// a Python engine (llama-cpp-python, faster-whisper and the Monty sandbox), colibri and mistral.rs.
+// They read the same GGUF files Ollama keeps on the drive, so a model is stored once whichever
+// engine runs it. Strata, exo and ktransformers run only their own models: usb-llms starts a
+// Strata installed on the computer, or connects to exo and ktransformers, and uses the model id
+// set with `usb-llms engine use NAME ID`.
 package engines
 
 import (
@@ -16,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,25 +38,54 @@ const (
 	Omni   Name = "omni"
 	Shimmy Name = "shimmy"
 	Python Name = "python"
+	// Colibri streams very large MoE GGUFs from disk; its `coli` launcher is a Python script.
+	Colibri   Name = "colibri"
+	Mistralrs Name = "mistralrs"
+	// Strata, Exo and KT have their own model catalogs.
+	Strata Name = "strata"
+	Exo    Name = "exo"
+	KT     Name = "kt"
 )
 
 // All lists the engines in the order menus show them.
-var All = []Name{Ollama, Omni, Shimmy, Python}
+var All = []Name{Ollama, Omni, Shimmy, Python, Colibri, Mistralrs, Strata, Exo, KT}
 
 // Extra are the engines this package runs.
-var Extra = []Name{Omni, Shimmy, Python}
+var Extra = []Name{Omni, Shimmy, Python, Colibri, Mistralrs, Strata, Exo, KT}
 
-// Ports, after usb-llms' own 11435 (engine) to 11440 (music).
-var ports = map[Name]int{Omni: 11441, Shimmy: 11442, Python: 11443}
+// Ports, after usb-llms' own 11435 (engine) to 11440 (music). Exo and KT are their own defaults.
+var ports = map[Name]int{Omni: 11441, Shimmy: 11442, Python: 11443, Colibri: 11444, Mistralrs: 11445, Strata: 11446, Exo: 52415, KT: 30000}
+
+// OwnModels says the engine runs only its own models, picked by id; it never gets a file.
+func OwnModels(n Name) bool { return n == Strata || n == Exo || n == KT }
+
+// attachOnly engines are started by the user; usb-llms only connects to them.
+func attachOnly(n Name) bool { return n == Exo || n == KT }
 
 const (
-	omniRepo   = "Gitguy268/omni.cpp"
-	omniTag    = "latest"
-	shimmyRepo = "Michael-A-Kuykendall/shimmy"
-	shimmyTag  = "v2.6.7"
-	montyPin   = "pydantic-monty==1.7.0"
-	contextLen = 8192
+	omniRepo      = "Gitguy268/omni.cpp"
+	omniTag       = "latest"
+	shimmyRepo    = "Michael-A-Kuykendall/shimmy"
+	shimmyTag     = "v2.6.7"
+	colibriRepo   = "JustVugg/colibri"
+	colibriTag    = "v2.4.0"
+	mistralrsRepo = "EricLBuehler/mistral.rs"
+	mistralrsTag  = "v0.9.5"
+	montyPin      = "pydantic-monty==1.7.0"
+	contextLen    = 8192
 )
+
+// pinned holds the sha256 of each colibri and mistral.rs download, checked on top of GitHub's digest.
+var pinned = map[string]string{
+	"colibri-v2.4.0-macos-arm64.tar.gz":              "987a337afdf6de744b5d47ca641457ae0431c8347b12bd51aed3fc9a9f0369ef",
+	"colibri-v2.4.0-linux-x86_64.tar.gz":             "0391c357e8100bdc45c31dfa90aca9968a8012fd359171c6fd174b49ce105a76",
+	"colibri-v2.4.0-linux-aarch64.tar.gz":            "42c12f1617d7b97e688c2f04a562769508c0fdaf6c65eca34103ecc6df84c3c8",
+	"colibri-v2.4.0-windows-x86_64.zip":              "7ca472458bb8770c10f3cc6aebda528a9af97e92fc5dcce2c547a831612a5bd0",
+	"mistralrs-metal-aarch64-apple-darwin.tar.gz":    "dcfb2e6c43692e391e3bfa8a0f1e3140447a492d5af0ae00731476eb67641815",
+	"mistralrs-cpu-x86_64-unknown-linux-gnu.tar.gz":  "9b542da90b6541abd599ff275e3246fa6e144885bdcd67d1f0aefdba1729f7b5",
+	"mistralrs-cpu-aarch64-unknown-linux-gnu.tar.gz": "760f10bf201a1b26ce6b1caa6cd9f09b091f7ba3252af40493975ab50312ec1a",
+	"mistralrs-cpu-x86_64-pc-windows-msvc.zip":       "64d567c299a5c97ef265aa0362649aafb968af47706810df640f74fe8ea4702a",
+}
 
 //go:embed pyengine.py
 var pyengine []byte
@@ -66,6 +99,16 @@ func About(n Name) string {
 		return "shimmy " + shimmyTag + " (Rust); tested by its authors on Qwen3 and Llama 3.2"
 	case Python:
 		return "Python: llama-cpp-python, faster-whisper, Monty sandbox"
+	case Colibri:
+		return "colibri " + colibriTag + ": big MoE GGUFs streamed from disk (needs Python 3; libomp on macOS)"
+	case Mistralrs:
+		return "mistral.rs " + mistralrsTag + " (Rust), GGUF"
+	case Strata:
+		return "Strata: its own Qwen packs, from a strata installed on this computer"
+	case Exo:
+		return "exo: connects to the exo app on 127.0.0.1:52415"
+	case KT:
+		return "ktransformers: connects to its server on 127.0.0.1:30000 (Linux + NVIDIA)"
 	}
 	return "Ollama (the default)"
 }
@@ -77,7 +120,7 @@ func Parse(s string) (Name, error) {
 			return n, nil
 		}
 	}
-	return "", fmt.Errorf("unknown engine %q; choose ollama, omni, shimmy or python", s)
+	return "", fmt.Errorf("unknown engine %q; choose ollama, omni, shimmy, python, colibri, mistralrs, strata, exo or kt", s)
 }
 
 // Current is the engine the drive's config chooses.
@@ -106,8 +149,20 @@ func venvPython(d *drive.Drive) string {
 	return filepath.Join(Dir(d, Python), "venv", "bin", "python")
 }
 
-// Binary returns the engine's program on the drive, if it is installed.
+// Binary returns the engine's program on the drive, if it is installed. Strata's is the one
+// installed on this computer; exo and ktransformers have none and count as there.
 func Binary(d *drive.Drive, n Name) (string, bool) {
+	switch n {
+	case Exo, KT:
+		return "", true
+	case Strata:
+		p := findStrata()
+		return p, p != ""
+	}
+	program := exe(string(n))
+	if n == Colibri {
+		program = "coli"
+	}
 	if n == Python {
 		if _, err := os.Stat(filepath.Join(Dir(d, Python), "ready")); err != nil {
 			return "", false
@@ -116,7 +171,7 @@ func Binary(d *drive.Drive, n Name) (string, bool) {
 	}
 	hit := ""
 	_ = filepath.WalkDir(Dir(d, n), func(p string, e os.DirEntry, err error) error {
-		if err == nil && !e.IsDir() && e.Name() == exe(string(n)) {
+		if err == nil && !e.IsDir() && e.Name() == program {
 			hit = p
 			return filepath.SkipAll
 		}
@@ -125,9 +180,70 @@ func Binary(d *drive.Drive, n Name) (string, bool) {
 	return hit, hit != ""
 }
 
+func findStrata() string {
+	if p, err := exec.LookPath("strata"); err == nil {
+		return p
+	}
+	if home, err := os.UserHomeDir(); err == nil { // where Strata's install.sh puts it
+		if p := filepath.Join(home, ".local", "bin", exe("strata")); exists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// findPython is a Python 3 for colibri's `coli`: the computer's, or the drive's Python engine.
+func findPython(d *drive.Drive) string {
+	for _, name := range []string{"python3", "python"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	if p, ok := Binary(d, Python); ok {
+		return p
+	}
+	return ""
+}
+
+// Needs says what this computer lacks to run an engine, or "".
+func Needs(d *drive.Drive, n Name) string {
+	switch n {
+	case Colibri:
+		if findPython(d) == "" {
+			return "Python 3 (colibri's launcher is a Python script; `usb-llms engine install python` also works)"
+		}
+		if runtime.GOOS == "darwin" && !exists("/opt/homebrew/opt/libomp/lib/libomp.dylib") && !exists("/usr/local/opt/libomp/lib/libomp.dylib") {
+			return "libomp: run `brew install libomp` once on this Mac"
+		}
+	case Strata:
+		if findStrata() == "" {
+			return "Strata, installed on this computer from https://github.com/Niko1221/Strata"
+		}
+	}
+	return ""
+}
+
 // Asset picks the release file for this machine.
 func Asset(n Name, goos, goarch string) (string, error) {
 	switch {
+	case n == Colibri && goos == "darwin" && goarch == "arm64":
+		return "colibri-v2.4.0-macos-arm64.tar.gz", nil
+	case n == Colibri && goos == "linux" && goarch == "amd64":
+		return "colibri-v2.4.0-linux-x86_64.tar.gz", nil
+	case n == Colibri && goos == "linux" && goarch == "arm64":
+		return "colibri-v2.4.0-linux-aarch64.tar.gz", nil
+	case n == Colibri && goos == "windows" && goarch == "amd64":
+		return "colibri-v2.4.0-windows-x86_64.zip", nil
+	case n == Mistralrs && goos == "darwin" && goarch == "arm64":
+		return "mistralrs-metal-aarch64-apple-darwin.tar.gz", nil
+	case n == Mistralrs && goos == "linux" && goarch == "amd64":
+		return "mistralrs-cpu-x86_64-unknown-linux-gnu.tar.gz", nil
+	case n == Mistralrs && goos == "linux" && goarch == "arm64":
+		return "mistralrs-cpu-aarch64-unknown-linux-gnu.tar.gz", nil
+	case n == Mistralrs && goos == "windows" && goarch == "amd64":
+		return "mistralrs-cpu-x86_64-pc-windows-msvc.zip", nil
 	case n == Omni && goos == "darwin" && goarch == "arm64":
 		return "omni-macos-arm64.tar.gz", nil
 	case n == Omni && goos == "linux" && goarch == "amd64":
@@ -153,7 +269,7 @@ type ghAsset struct {
 }
 
 // Install puts an engine on the drive for this machine. Release files are checked against the
-// sha256 digest GitHub publishes for them.
+// sha256 digest GitHub publishes for them, and colibri and mistral.rs also against sums pinned here.
 func Install(ctx context.Context, d *drive.Drive, client *http.Client, n Name, out io.Writer, progress func(done, total int64)) error {
 	if !d.Online() {
 		return netguard.ErrOffline
@@ -161,11 +277,20 @@ func Install(ctx context.Context, d *drive.Drive, client *http.Client, n Name, o
 	if n == Python {
 		return installPython(ctx, d, client, out)
 	}
-	repo, tag := omniRepo, omniTag
-	if n == Shimmy {
+	var repo, tag string
+	switch n {
+	case Omni:
+		repo, tag = omniRepo, omniTag
+	case Shimmy:
 		repo, tag = shimmyRepo, shimmyTag
-	} else if n != Omni {
-		return fmt.Errorf("%s isn't installed this way", n)
+	case Colibri:
+		repo, tag = colibriRepo, colibriTag
+	case Mistralrs:
+		repo, tag = mistralrsRepo, mistralrsTag
+	case Strata:
+		return errors.New("Strata installs itself on the computer (it is an app with its own updates): get it from https://github.com/Niko1221/Strata")
+	default:
+		return fmt.Errorf("%s isn't installed by usb-llms: start its server yourself and usb-llms connects to it", n)
 	}
 	name, err := Asset(n, runtime.GOOS, runtime.GOARCH)
 	if err != nil {
@@ -200,6 +325,12 @@ func Install(ctx context.Context, d *drive.Drive, client *http.Client, n Name, o
 		return fmt.Errorf("%s %s has no %s", repo, tag, name)
 	}
 	want, ok := strings.CutPrefix(a.Digest, "sha256:")
+	if pin, isPinned := pinned[name]; isPinned {
+		if ok && want != pin {
+			return fmt.Errorf("%s on GitHub no longer matches the checksum pinned in usb-llms; not installing it", name)
+		}
+		want, ok = pin, true
+	}
 	if !ok {
 		return fmt.Errorf("GitHub gave no checksum for %s; not installing it", name)
 	}
@@ -235,6 +366,9 @@ func Install(ctx context.Context, d *drive.Drive, client *http.Client, n Name, o
 	}
 	// exFAT keeps no mode bits, but other drives do.
 	_ = os.Chmod(bin, 0o755)
+	if n == Colibri {
+		_ = os.Chmod(filepath.Join(filepath.Dir(bin), exe("colibri")), 0o755)
+	}
 	return nil
 }
 
@@ -362,6 +496,8 @@ type State struct {
 	ID       string `json:"id"`
 	Online   bool   `json:"online"`
 	Hostname string `json:"hostname"`
+	// Ours marks a Strata usb-llms started, so only that one is stopped.
+	Ours bool `json:"ours,omitempty"`
 }
 
 func statePath(d *drive.Drive, n Name) string { return filepath.Join(d.Run(), string(n)+".json") }
@@ -404,11 +540,17 @@ func Running(d *drive.Drive, n Name) (State, bool) {
 	return s, true
 }
 
-// Stop ends an engine if it runs.
+// Stop ends an engine if it runs. exo and ktransformers, and a Strata usb-llms didn't start, are left alone.
 func Stop(d *drive.Drive, n Name) error {
 	s, ok := Running(d, n)
 	defer os.Remove(statePath(d, n))
-	if !ok {
+	if !ok || attachOnly(n) {
+		return nil
+	}
+	if n == Strata {
+		if p := findStrata(); p != "" && s.Ours {
+			_ = exec.Command(p, "launch", "--stop").Run()
+		}
 		return nil
 	}
 	p, err := os.FindProcess(s.PID)
@@ -423,8 +565,12 @@ func Stop(d *drive.Drive, n Name) error {
 	return nil
 }
 
-// Ensure starts the engine with model (an Ollama model name on the drive), or reuses it.
+// Ensure starts the engine with model (an Ollama model name on the drive), or reuses it. Engines
+// with their own models ignore model and use the id from the drive's config.
 func Ensure(d *drive.Drive, n Name, model string) (State, error) {
+	if OwnModels(n) {
+		return connect(d, n)
+	}
 	online := d.Online()
 	if s, ok := Running(d, n); ok && s.Model == model && s.Online == online {
 		return s, nil
@@ -433,6 +579,9 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 	bin, ok := Binary(d, n)
 	if !ok {
 		return State{}, fmt.Errorf("%s isn't on this drive for %s yet; run `usb-llms engine install %s` while online", n, drive.Platform(), n)
+	}
+	if need := Needs(d, n); need != "" {
+		return State{}, fmt.Errorf("%s needs %s", n, need)
 	}
 	gguf, proj, err := ModelFiles(d, model)
 	if err != nil {
@@ -456,6 +605,23 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		}
 		args = []string{bin, script, "--port", strconv.Itoa(port), "--model", gguf, "--ctx", strconv.Itoa(contextLen)}
 		env = pyEnv(d, online)
+	case Colibri:
+		// `coli import` writes the GGUF's absolute path into its folder, and a drive mounts at a
+		// different path on each computer, so import at every start. It links, so it is quick.
+		py := findPython(d)
+		dir := filepath.Join(Dir(d, Colibri), "models", strings.NewReplacer("/", "_", ":", "_").Replace(model)+".colibri")
+		_ = os.RemoveAll(dir)
+		_ = os.MkdirAll(filepath.Dir(dir), 0o755)
+		imp := exec.Command(py, bin, "import", gguf, "--out", dir)
+		imp.Env = env
+		if out, err := imp.CombinedOutput(); err != nil {
+			return State{}, fmt.Errorf("colibri couldn't import %s: %v\n%s", model, err, lastLines(string(out), 5))
+		}
+		args = []string{py, bin, "serve", "--model", dir, "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--model-id", model}
+	case Mistralrs:
+		// Ollama's blobs have no .gguf name, so the format is given; mistral.rs listens on 0.0.0.0
+		// unless told otherwise.
+		args = []string{bin, "--token-source", "none", "serve", "--host", "127.0.0.1", "-p", strconv.Itoa(port), "--format", "gguf", "-m", filepath.Dir(gguf), "-f", filepath.Base(gguf)}
 	default:
 		return State{}, fmt.Errorf("%s isn't started here", n)
 	}
@@ -491,6 +657,8 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		}
 	}
 	switch n {
+	case Mistralrs:
+		s.ID = "default" // mistral.rs's name for the model it was started with
 	case Omni:
 		opts := map[string]any{"ctx": contextLen}
 		if proj != "" {
@@ -517,6 +685,7 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		}
 	}
 	raw, _ := json.Marshal(s)
+	_ = os.MkdirAll(d.Run(), 0o755)
 	return s, drive.WriteFileAtomic(statePath(d, n), raw)
 }
 
@@ -544,11 +713,95 @@ func postJSON(port int, path string, body any) error {
 
 func tail(path string) string {
 	raw, _ := os.ReadFile(path)
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) > 12 {
-		lines = lines[len(lines)-12:]
+	return lastLines(string(raw), 12)
+}
+
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// modelIDs lists what an engine serves, or nil if it doesn't answer.
+func modelIDs(port int) []string {
+	res, err := netguard.Local().Get(fmt.Sprintf("http://127.0.0.1:%d/v1/models", port))
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&list) != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(list.Data))
+	for _, m := range list.Data {
+		ids = append(ids, m.ID)
+	}
+	return ids
+}
+
+// connect uses Strata, exo or ktransformers with the model id from the drive's config. Strata is
+// started if it isn't serving (never with --yes: a missing model pack is the user's download).
+func connect(d *drive.Drive, n Name) (State, error) {
+	cfg, _ := d.LoadConfig()
+	port := ports[n]
+	host, _ := os.Hostname()
+	s := State{Port: port, ID: cfg.EngineModel, Model: cfg.EngineModel, Online: d.Online(), Hostname: host}
+	ids := modelIDs(port)
+	if ids == nil && n == Strata {
+		bin := findStrata()
+		if bin == "" {
+			return State{}, fmt.Errorf("strata needs %s", Needs(d, Strata))
+		}
+		_ = os.MkdirAll(d.Logs(), 0o755)
+		logPath := filepath.Join(d.Logs(), "strata.log")
+		logFile, err := os.Create(logPath)
+		if err != nil {
+			return State{}, err
+		}
+		defer logFile.Close()
+		cmd := exec.Command(bin, "launch", "--access", "local", "--port", strconv.Itoa(port), "--no-tui")
+		cmd.Stdout, cmd.Stderr = logFile, logFile
+		engine.Detach(cmd)
+		if err := cmd.Start(); err != nil {
+			return State{}, err
+		}
+		s.Ours = true
+		exited := make(chan error, 1)
+		go func() { exited <- cmd.Wait() }()
+		deadline := time.Now().Add(10 * time.Minute)
+		for ids = modelIDs(port); ids == nil; ids = modelIDs(port) {
+			select {
+			case err := <-exited:
+				if err != nil {
+					return State{}, fmt.Errorf("Strata didn't start (%v). If it has no model pack yet, run `strata launch` once yourself to pick and download one. Last log lines:\n%s", err, tail(logPath))
+				}
+				exited = nil // `strata launch --no-tui` returns once its server runs on its own
+			case <-time.After(time.Second):
+			}
+			if time.Now().After(deadline) {
+				return State{}, fmt.Errorf("Strata didn't answer within 10 minutes; see %s", logPath)
+			}
+		}
+	}
+	if ids == nil {
+		return State{}, fmt.Errorf("%s isn't running on 127.0.0.1:%d; %s", n, port, About(n))
+	}
+	switch {
+	case s.ID == "":
+		return State{}, fmt.Errorf("pick a %s model with `usb-llms engine use %s ID`; it has: %s", n, n, strings.Join(ids, ", "))
+	case !slices.Contains(ids, s.ID):
+		return State{}, fmt.Errorf("%s has no model %q; it has: %s", n, s.ID, strings.Join(ids, ", "))
+	}
+	raw, _ := json.Marshal(s)
+	_ = os.MkdirAll(d.Run(), 0o755)
+	return s, drive.WriteFileAtomic(statePath(d, n), raw)
 }
 
 // RunPython runs a snippet in the Monty sandbox (no files, network or processes) with the Python

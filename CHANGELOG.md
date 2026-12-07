@@ -6,6 +6,7 @@ First version. Replaces USB-Uncensored-LLM and Portable-AI-USB with one tool.
 
 - Portable engine setup for macOS, Linux and Windows, with a lean option that leaves out GPU libraries.
 - Models from Hugging Face, GitHub, direct links, local files and the Ollama library.
+- More engines: colibri 2.4.0 and mistral.rs 0.9.5 on the drive (sha256 pinned), and Strata, exo and ktransformers with their own models (`usb-llms engine use NAME ID`).
 - Terminal interface, web interface, app window, Ollama commands and API, and optional Open WebUI.
 - Offline and online modes, and remote OpenAI-compatible services in online mode.
 - Runs LvW-harness against the drive.

@@ -81,10 +81,13 @@ type Remote struct {
 type Config struct {
 	// Mode is "online", "offline", or empty: offline once a model exists, online until then.
 	Mode string `json:"mode,omitempty"`
-	// Engine runs downloaded models: "ollama" (empty means the same), "omni", "shimmy" or "python".
-	Engine  string   `json:"engine,omitempty"`
-	Remotes []Remote `json:"remotes,omitempty"`
-	Media   Media    `json:"media,omitzero"`
+	// Engine runs downloaded models: "ollama" (empty means the same), "omni", "shimmy", "python",
+	// "colibri", "mistralrs", or one with its own models: "strata", "exo", "kt".
+	Engine string `json:"engine,omitempty"`
+	// EngineModel is the model id for engines with their own models (strata, exo, kt).
+	EngineModel string   `json:"engineModel,omitempty"`
+	Remotes     []Remote `json:"remotes,omitempty"`
+	Media       Media    `json:"media,omitzero"`
 }
 
 // Media holds media choices: the catalogue id to use per kind, and an optional remote

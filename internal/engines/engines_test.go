@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Gitguy268/usb-llms/internal/drive"
@@ -13,7 +18,7 @@ import (
 
 // pyengine.py is shared with LvW-harness and glyphium; change all three copies together and
 // update this hash.
-const pyengineSHA256 = "853b076b720d88c9c514831babc1d31ddface025595a3c36b503f6c4a0f2695f"
+const pyengineSHA256 = "3654fd7867e1da2a45fb5c54ff543128a1fba844b076df987a9bf1b6f281a105"
 
 func TestPyengineIsTheSharedCopy(t *testing.T) {
 	// Windows checkouts may turn LF into CRLF; the copies are compared as LF text.
@@ -75,5 +80,65 @@ func TestModelFilesBothLayouts(t *testing.T) {
 	}
 	if _, _, err := ModelFiles(d, "missing"); err == nil {
 		t.Error("a missing model is an error")
+	}
+}
+
+func TestColibriAndMistralrsArePinned(t *testing.T) {
+	for _, n := range []Name{Colibri, Mistralrs} {
+		for _, p := range [][2]string{{"darwin", "arm64"}, {"linux", "amd64"}, {"linux", "arm64"}, {"windows", "amd64"}} {
+			name, err := Asset(n, p[0], p[1])
+			if err != nil {
+				t.Fatal(n, p, err)
+			}
+			if len(pinned[name]) != 64 {
+				t.Errorf("%s has no pinned sha256", name)
+			}
+		}
+	}
+	if _, err := Asset(Mistralrs, "darwin", "amd64"); err == nil {
+		t.Error("mistral.rs has no Intel Mac build")
+	}
+}
+
+func TestOwnModelEngines(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"qwen3.8-flash"},{"id":"mlx-community/Llama-3.2-1B"}]}`))
+	}))
+	defer srv.Close()
+	port, _ := strconv.Atoi(srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+	old := ports[Exo]
+	ports[Exo] = port
+	defer func() { ports[Exo] = old }()
+
+	d := &drive.Drive{Root: t.TempDir()}
+	if err := os.MkdirAll(filepath.Dir(d.ConfigPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Ensure(d, Exo, "ignored"); err == nil || !strings.Contains(err.Error(), "qwen3.8-flash, mlx-community/Llama-3.2-1B") {
+		t.Fatalf("no model id: want the list of ids, got %v", err)
+	}
+	cfg, _ := d.LoadConfig()
+	cfg.EngineModel = "nope"
+	_ = d.SaveConfig(cfg)
+	if _, err := Ensure(d, Exo, ""); err == nil || !strings.Contains(err.Error(), `no model "nope"`) {
+		t.Fatalf("unknown id: got %v", err)
+	}
+	cfg.EngineModel = "mlx-community/Llama-3.2-1B"
+	_ = d.SaveConfig(cfg)
+	s, err := Ensure(d, Exo, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ID != "mlx-community/Llama-3.2-1B" || s.URL() != fmt.Sprintf("http://127.0.0.1:%d/v1", port) {
+		t.Errorf("got %+v", s)
+	}
+	if _, ok := Running(d, Exo); !ok {
+		t.Error("a connected exo counts as running")
+	}
+	if err := Stop(d, Exo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := http.Get(srv.URL); err != nil {
+		t.Error("Stop must leave exo itself alone")
 	}
 }
