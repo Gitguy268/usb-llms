@@ -609,7 +609,8 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		// `coli import` writes the GGUF's absolute path into its folder, and a drive mounts at a
 		// different path on each computer, so import at every start. It links, so it is quick.
 		py := findPython(d)
-		dir := filepath.Join(Dir(d, Colibri), "models", strings.NewReplacer("/", "_", ":", "_").Replace(model)+".colibri")
+		// One colibri runs at a time and is imported at each start, so one fixed folder will do.
+		dir := filepath.Join(Dir(d, Colibri), "models", "current.colibri")
 		_ = os.RemoveAll(dir)
 		_ = os.MkdirAll(filepath.Dir(dir), 0o755)
 		imp := exec.Command(py, bin, "import", gguf, "--out", dir)
