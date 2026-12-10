@@ -21,9 +21,10 @@ func init() {
 }
 
 const engineHelp = `usb-llms engine                     list the engines and which one runs models
-usb-llms engine use NAME            run downloaded models on ollama, omni, shimmy or python
-usb-llms engine install NAME        put omni, shimmy or the Python engine on this drive (online)
-usb-llms engine stop                stop the omni, shimmy and Python engines`
+usb-llms engine use NAME            run downloaded models on ollama, omni, shimmy, python, colibri or mistralrs
+usb-llms engine use NAME ID         use strata, exo or kt, which run their own models, with model ID
+usb-llms engine install NAME        put omni, shimmy, python, colibri or mistralrs on this drive (online)
+usb-llms engine stop                stop the engines usb-llms started`
 
 func engineCmd(d *drive.Drive, args []string) error {
 	sub := ""
@@ -41,9 +42,14 @@ func engineCmd(d *drive.Drive, args []string) error {
 			switch {
 			case n == engines.Ollama:
 				state = color.Green.Sprint("built in")
+			case n == engines.Exo || n == engines.KT:
+				state = color.Gray.Sprint("connects")
 			default:
 				if _, ok := engines.Binary(d, n); ok {
 					state = color.Green.Sprint("installed")
+					if need := engines.Needs(d, n); need != "" {
+						state = color.Yellow.Sprint("needs " + need)
+					}
 				} else {
 					state = color.Gray.Sprint("not installed")
 				}
@@ -51,26 +57,40 @@ func engineCmd(d *drive.Drive, args []string) error {
 					state += color.Gray.Sprintf("  running %s on :%d", s.Model, s.Port)
 				}
 			}
-			fmt.Printf("%s %-7s %-24s %s\n", mark, n, state, color.Gray.Sprint(engines.About(n)))
+			fmt.Printf("%s %-9s %-24s %s\n", mark, n, state, color.Gray.Sprint(engines.About(n)))
 		}
 		fmt.Println(color.Gray.Sprint("usb-llms engine use NAME switches; engine install NAME adds one."))
 		return nil
 	case "use":
-		if len(args) != 1 {
-			return errors.New("usb-llms engine use ollama|omni|shimmy|python")
+		if len(args) < 1 || len(args) > 2 {
+			return errors.New("usb-llms engine use ollama|omni|shimmy|python|colibri|mistralrs, or strata|exo|kt ID")
 		}
 		n, err := engines.Parse(args[0])
 		if err != nil {
 			return err
 		}
+		if engines.OwnModels(n) != (len(args) == 2) {
+			if engines.OwnModels(n) {
+				return fmt.Errorf("%s runs its own models: usb-llms engine use %s ID (its /v1/models lists the ids)", n, n)
+			}
+			return fmt.Errorf("%s runs the drive's models; it takes no model id", n)
+		}
 		if _, ok := engines.Binary(d, n); n != engines.Ollama && !ok {
-			fmt.Println(color.Yellow.Sprintf("%s isn't on this drive yet: usb-llms engine install %s", n, n))
+			if n == engines.Strata {
+				fmt.Println(color.Yellow.Sprint("strata isn't installed on this computer: https://github.com/Niko1221/Strata"))
+			} else {
+				fmt.Println(color.Yellow.Sprintf("%s isn't on this drive yet: usb-llms engine install %s", n, n))
+			}
 		}
 		cfg, err := d.LoadConfig()
 		if err != nil {
 			return err
 		}
 		cfg.Engine = string(n)
+		cfg.EngineModel = ""
+		if len(args) == 2 {
+			cfg.EngineModel = args[1]
+		}
 		if n == engines.Ollama {
 			cfg.Engine = ""
 		}
@@ -81,7 +101,7 @@ func engineCmd(d *drive.Drive, args []string) error {
 		return nil
 	case "install":
 		if len(args) != 1 {
-			return errors.New("usb-llms engine install omni|shimmy|python")
+			return errors.New("usb-llms engine install omni|shimmy|python|colibri|mistralrs")
 		}
 		n, err := engines.Parse(args[0])
 		if err != nil {
