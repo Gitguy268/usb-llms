@@ -82,7 +82,7 @@ type Config struct {
 	// Mode is "online", "offline", or empty: offline once a model exists, online until then.
 	Mode string `json:"mode,omitempty"`
 	// Engine runs downloaded models: "ollama" (empty means the same), "omni", "shimmy", "python",
-	// "colibri", "mistralrs", or one with its own models: "strata", "exo", "kt".
+	// "colibri", "mistralrs", "brutal", or one with its own models: "strata", "exo", "kt".
 	Engine string `json:"engine,omitempty"`
 	// EngineModel is the model id for engines with their own models (strata, exo, kt).
 	EngineModel string   `json:"engineModel,omitempty"`

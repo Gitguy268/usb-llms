@@ -21,9 +21,10 @@ func init() {
 }
 
 const engineHelp = `usb-llms engine                     list the engines and which one runs models
-usb-llms engine use NAME            run downloaded models on ollama, omni, shimmy, python, colibri or mistralrs
+usb-llms engine use NAME            run downloaded models on ollama, omni, shimmy, python, colibri, mistralrs
+                                    or brutal
 usb-llms engine use NAME ID         use strata, exo or kt, which run their own models, with model ID
-usb-llms engine install NAME        put omni, shimmy, python, colibri or mistralrs on this drive (online)
+usb-llms engine install NAME        put omni, shimmy, python, colibri, mistralrs or brutal on this drive (online)
 usb-llms engine stop                stop the engines usb-llms started`
 
 func engineCmd(d *drive.Drive, args []string) error {
@@ -63,7 +64,7 @@ func engineCmd(d *drive.Drive, args []string) error {
 		return nil
 	case "use":
 		if len(args) < 1 || len(args) > 2 {
-			return errors.New("usb-llms engine use ollama|omni|shimmy|python|colibri|mistralrs, or strata|exo|kt ID")
+			return errors.New("usb-llms engine use ollama|omni|shimmy|python|colibri|mistralrs|brutal, or strata|exo|kt ID")
 		}
 		n, err := engines.Parse(args[0])
 		if err != nil {
@@ -101,7 +102,7 @@ func engineCmd(d *drive.Drive, args []string) error {
 		return nil
 	case "install":
 		if len(args) != 1 {
-			return errors.New("usb-llms engine install omni|shimmy|python|colibri|mistralrs")
+			return errors.New("usb-llms engine install omni|shimmy|python|colibri|mistralrs|brutal")
 		}
 		n, err := engines.Parse(args[0])
 		if err != nil {

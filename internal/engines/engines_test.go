@@ -34,6 +34,8 @@ func TestAsset(t *testing.T) {
 		{"omni", "linux", "arm64"}:     "omni-linux-arm64.tar.gz",
 		{"shimmy", "windows", "amd64"}: "shimmy-windows-x86_64.zip",
 		{"shimmy", "linux", "amd64"}:   "shimmy-linux-x86_64.tar.gz",
+		{"brutal", "darwin", "arm64"}:  "brutal-llm-macos-arm64.tar.gz",
+		{"brutal", "windows", "amd64"}: "brutal-llm-windows-x86_64.zip",
 	}
 	for in, want := range cases {
 		got, err := Asset(Name(in[0]), in[1], in[2])
