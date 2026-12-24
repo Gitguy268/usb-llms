@@ -1,5 +1,5 @@
 // Package engines runs downloaded models on engines other than Ollama: omni.cpp, shimmy (Rust),
-// a Python engine (llama-cpp-python, faster-whisper and the Monty sandbox), colibri and mistral.rs.
+// brutal-llm (Rust), a Python engine (llama-cpp-python, faster-whisper and the Monty sandbox), colibri and mistral.rs.
 // They read the same GGUF files Ollama keeps on the drive, so a model is stored once whichever
 // engine runs it. Strata, exo and ktransformers run only their own models: usb-llms starts a
 // Strata installed on the computer, or connects to exo and ktransformers, and uses the model id
@@ -41,6 +41,7 @@ const (
 	// Colibri streams very large MoE GGUFs from disk; its `coli` launcher is a Python script.
 	Colibri   Name = "colibri"
 	Mistralrs Name = "mistralrs"
+	Brutal    Name = "brutal"
 	// Strata, Exo and KT have their own model catalogs.
 	Strata Name = "strata"
 	Exo    Name = "exo"
@@ -48,13 +49,13 @@ const (
 )
 
 // All lists the engines in the order menus show them.
-var All = []Name{Ollama, Omni, Shimmy, Python, Colibri, Mistralrs, Strata, Exo, KT}
+var All = []Name{Ollama, Omni, Shimmy, Python, Colibri, Mistralrs, Brutal, Strata, Exo, KT}
 
 // Extra are the engines this package runs.
-var Extra = []Name{Omni, Shimmy, Python, Colibri, Mistralrs, Strata, Exo, KT}
+var Extra = []Name{Omni, Shimmy, Python, Colibri, Mistralrs, Brutal, Strata, Exo, KT}
 
 // Ports, after usb-llms' own 11435 (engine) to 11440 (music). Exo and KT are their own defaults.
-var ports = map[Name]int{Omni: 11441, Shimmy: 11442, Python: 11443, Colibri: 11444, Mistralrs: 11445, Strata: 11446, Exo: 52415, KT: 30000}
+var ports = map[Name]int{Omni: 11441, Shimmy: 11442, Python: 11443, Colibri: 11444, Mistralrs: 11445, Strata: 11446, Brutal: 11447, Exo: 52415, KT: 30000}
 
 // OwnModels says the engine runs only its own models, picked by id; it never gets a file.
 func OwnModels(n Name) bool { return n == Strata || n == Exo || n == KT }
@@ -71,6 +72,8 @@ const (
 	colibriTag    = "v2.4.0"
 	mistralrsRepo = "EricLBuehler/mistral.rs"
 	mistralrsTag  = "v0.9.5"
+	brutalRepo    = "Gitguy268/brutal-llm"
+	brutalTag     = "v0.2.0"
 	montyPin      = "pydantic-monty==1.7.0"
 	contextLen    = 8192
 )
@@ -103,6 +106,8 @@ func About(n Name) string {
 		return "colibri " + colibriTag + ": big MoE GGUFs streamed from disk (needs Python 3; libomp on macOS)"
 	case Mistralrs:
 		return "mistral.rs " + mistralrsTag + " (Rust), GGUF"
+	case Brutal:
+		return "brutal-llm " + brutalTag + " (Rust): Llama, Qwen and some MoE GGUFs; no pictures or tools"
 	case Strata:
 		return "Strata: its own Qwen packs, from a strata installed on this computer"
 	case Exo:
@@ -120,7 +125,7 @@ func Parse(s string) (Name, error) {
 			return n, nil
 		}
 	}
-	return "", fmt.Errorf("unknown engine %q; choose ollama, omni, shimmy, python, colibri, mistralrs, strata, exo or kt", s)
+	return "", fmt.Errorf("unknown engine %q; choose ollama, omni, shimmy, python, colibri, mistralrs, brutal, strata, exo or kt", s)
 }
 
 // Current is the engine the drive's config chooses.
@@ -160,8 +165,11 @@ func Binary(d *drive.Drive, n Name) (string, bool) {
 		return p, p != ""
 	}
 	program := exe(string(n))
-	if n == Colibri {
+	switch n {
+	case Colibri:
 		program = "coli"
+	case Brutal:
+		program = exe("brutal-llm")
 	}
 	if n == Python {
 		if _, err := os.Stat(filepath.Join(Dir(d, Python), "ready")); err != nil {
@@ -244,6 +252,12 @@ func Asset(n Name, goos, goarch string) (string, error) {
 		return "mistralrs-cpu-aarch64-unknown-linux-gnu.tar.gz", nil
 	case n == Mistralrs && goos == "windows" && goarch == "amd64":
 		return "mistralrs-cpu-x86_64-pc-windows-msvc.zip", nil
+	case n == Brutal && goos == "darwin" && goarch == "arm64":
+		return "brutal-llm-macos-arm64.tar.gz", nil
+	case n == Brutal && goos == "linux" && goarch == "amd64":
+		return "brutal-llm-linux-x86_64.tar.gz", nil
+	case n == Brutal && goos == "windows" && goarch == "amd64":
+		return "brutal-llm-windows-x86_64.zip", nil
 	case n == Omni && goos == "darwin" && goarch == "arm64":
 		return "omni-macos-arm64.tar.gz", nil
 	case n == Omni && goos == "linux" && goarch == "amd64":
@@ -287,6 +301,8 @@ func Install(ctx context.Context, d *drive.Drive, client *http.Client, n Name, o
 		repo, tag = colibriRepo, colibriTag
 	case Mistralrs:
 		repo, tag = mistralrsRepo, mistralrsTag
+	case Brutal:
+		repo, tag = brutalRepo, brutalTag
 	case Strata:
 		return errors.New("Strata installs itself on the computer (it is an app with its own updates): get it from https://github.com/Niko1221/Strata")
 	default:
@@ -628,6 +644,8 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		// Ollama's blobs have no .gguf name, so the format is given; mistral.rs listens on 0.0.0.0
 		// unless told otherwise.
 		args = []string{bin, "--token-source", "none", "serve", "--host", "127.0.0.1", "-p", strconv.Itoa(port), "--format", "gguf", "-m", filepath.Dir(gguf), "-f", filepath.Base(gguf)}
+	case Brutal:
+		args = []string{bin, "serve", "--model", gguf, "--port", strconv.Itoa(port), "--ctx", strconv.Itoa(contextLen)}
 	default:
 		return State{}, fmt.Errorf("%s isn't started here", n)
 	}

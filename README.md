@@ -157,6 +157,7 @@ Ollama runs the models unless you choose another engine. The others read the sam
 | `python` | llama-cpp-python in a Python env on the drive, with faster-whisper and the [Monty](https://github.com/pydantic/monty) sandbox | 11443 |
 | `colibri` | [colibri](https://github.com/JustVugg/colibri) v2.4.0, made for very large MoE models streamed from disk. Its launcher is a Python script, so the computer needs Python 3 (or the drive's Python engine), and a Mac needs `brew install libomp` | 11444 |
 | `mistralrs` | [mistral.rs](https://github.com/EricLBuehler/mistral.rs) v0.9.5 (Rust), one program | 11445 |
+| `brutal` | [brutal-llm](https://github.com/Gitguy268/brutal-llm) v0.2.0 (Rust), one program. Llama, Qwen and a few MoE models, text only. It answers several requests at once and keeps each chat in memory, so going back to an earlier chat doesn't re-read it. No build for Linux on ARM | 11447 |
 | `strata` | [Strata](https://github.com/Niko1221/Strata), with only its own Qwen packs (the smallest is tens of GB, so they don't go on the drive). usb-llms starts the Strata installed on the computer | 11446 |
 | `exo` | [exo](https://github.com/exo-explore/exo) with its own models. usb-llms connects to the exo app | 52415 |
 | `kt` | [ktransformers](https://github.com/kvcache-ai/ktransformers) with its own models, on Linux with an NVIDIA GPU. usb-llms connects to its server | 30000 |
@@ -288,7 +289,7 @@ What I've tested for version 0.1.0:
 | Web, app window and terminal | a browser test, a headless window test and a pseudo-terminal test, each with a real model reply |
 | Open WebUI | a full install on exFAT (3.5 GB), a clean first start with outside network blocked, its page in a browser, and a chat through it |
 | LvW-harness | run from the drive with a real reply. A tool call went through, but the 0.5B test model sent empty arguments, so real tool work with a small local model is unproven |
-| Engines | on macOS (Apple silicon) in an APFS folder: omni, shimmy and the Python engine installed from their downloads, and a real reply from Qwen3 0.6B through each, from the same file Ollama pulled; the sandboxed Run button in a browser test. colibri and mistral.rs on the exFAT image: installed from their pinned downloads, then a web chat reply from Qwen3 0.6B through each in offline mode with outside network blocked, each listening on 127.0.0.1 only, nothing left on the computer |
+| Engines | on macOS (Apple silicon) in an APFS folder: omni, shimmy and the Python engine installed from their downloads, and a real reply from Qwen3 0.6B through each, from the same file Ollama pulled; the sandboxed Run button in a browser test. colibri and mistral.rs on the exFAT image: installed from their pinned downloads, then a web chat reply from Qwen3 0.6B through each in offline mode with outside network blocked, each listening on 127.0.0.1 only, nothing left on the computer. brutal-llm in an APFS folder: installed from its release, then a two-turn web chat with Qwen3 0.6B, listening on 127.0.0.1 only |
 | Media | on macOS (Apple silicon) in an APFS folder, not the exFAT image: speech, transcription, a voice note in chat, SD 1.5 images and TripoSR picture to 3D. The remote fallback has unit tests against a fake server |
 
 | Not tested | Note |
@@ -300,6 +301,7 @@ What I've tested for version 0.1.0:
 | `web --lan` from a second device | the token rules and QR code were only tested on one machine |
 | omni, shimmy and Python on the exFAT image, Linux and Windows | omni has no Windows build; shimmy on models other than Qwen3 and Llama 3.2 |
 | Strata, exo and ktransformers for real | unit tests against a fake server only. Strata's smallest pack is 68 GB; exo changes network settings; ktransformers needs NVIDIA |
+| brutal-llm on the exFAT image, Linux and Windows, and with outside network blocked | |
 | colibri and mistral.rs on Linux and Windows, and colibri on the big MoE models it is made for | |
 | Wan video, ACE-Step music, the remote fallback with a real key | video has a unit test of its request; music has none |
 
