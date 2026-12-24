@@ -142,3 +142,11 @@ func TestOwnModelEngines(t *testing.T) {
 		t.Error("Stop must leave exo itself alone")
 	}
 }
+
+func TestModelFilesStaysOnTheDrive(t *testing.T) {
+	for _, m := range []string{"a:../../../../../x", "../../../x/y:z", "a/b:../../../../../x"} {
+		if _, _, err := ModelFiles(&drive.Drive{Root: t.TempDir()}, m); err == nil || !strings.Contains(err.Error(), "invalid model name") {
+			t.Errorf("%q: %v", m, err)
+		}
+	}
+}

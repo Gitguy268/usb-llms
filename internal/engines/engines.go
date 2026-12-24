@@ -456,6 +456,11 @@ func ModelFiles(d *drive.Drive, model string) (gguf, projector string, err error
 	default:
 		rel = []string{filepath.Join(parts...)}
 	}
+	for _, r := range rel {
+		if !filepath.IsLocal(filepath.Join(r, tag)) {
+			return "", "", fmt.Errorf("invalid model name %q", model)
+		}
+	}
 	for _, top := range []string{"manifests", "manifests-v2"} {
 		for _, r := range rel {
 			raw, err := os.ReadFile(filepath.Join(d.Models(), top, r, tag))
