@@ -85,9 +85,11 @@ type Config struct {
 	// "colibri", "mistralrs", "brutal", or one with its own models: "strata", "exo", "kt".
 	Engine string `json:"engine,omitempty"`
 	// EngineModel is the model id for engines with their own models (strata, exo, kt).
-	EngineModel string   `json:"engineModel,omitempty"`
-	Remotes     []Remote `json:"remotes,omitempty"`
-	Media       Media    `json:"media,omitzero"`
+	EngineModel string `json:"engineModel,omitempty"`
+	// ANE lets brutal read long prompts on the Neural Engine of an Apple silicon Mac.
+	ANE     bool     `json:"ane,omitempty"`
+	Remotes []Remote `json:"remotes,omitempty"`
+	Media   Media    `json:"media,omitzero"`
 }
 
 // Media holds media choices: the catalogue id to use per kind, and an optional remote

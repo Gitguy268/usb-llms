@@ -25,6 +25,7 @@ usb-llms engine use NAME            run downloaded models on ollama, omni, shimm
                                     or brutal
 usb-llms engine use NAME ID         use strata, exo or kt, which run their own models, with model ID
 usb-llms engine install NAME        put omni, shimmy, python, colibri, mistralrs or brutal on this drive (online)
+usb-llms engine ane on|off          let brutal read long prompts on a Mac's Neural Engine
 usb-llms engine stop                stop the engines usb-llms started`
 
 func engineCmd(d *drive.Drive, args []string) error {
@@ -122,6 +123,23 @@ func engineCmd(d *drive.Drive, args []string) error {
 			return err
 		}
 		fmt.Printf("\r%s %s is on the drive for %s\n", color.Green.Sprint("installed"), n, drive.Platform())
+		return nil
+	case "ane":
+		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+			return errors.New("usb-llms engine ane on|off")
+		}
+		if args[0] == "on" && !engines.HasANE() {
+			return errors.New("this computer has no Neural Engine; Apple silicon Macs do")
+		}
+		cfg, err := d.LoadConfig()
+		if err != nil {
+			return err
+		}
+		cfg.ANE = args[0] == "on"
+		if err := d.SaveConfig(cfg); err != nil {
+			return err
+		}
+		fmt.Printf("%s Neural Engine %s for brutal\n", color.Green.Sprint("ok"), args[0])
 		return nil
 	case "stop":
 		for _, n := range engines.Extra {

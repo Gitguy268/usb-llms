@@ -147,7 +147,7 @@ func (m *model) homeItems() []item {
 	if m.d.Online() {
 		mode = "Switch to offline"
 	}
-	return append(items,
+	items = append(items,
 		item{"Chat", func(m *model) tea.Cmd {
 			if len(m.list) == 0 {
 				m.failure = "There are no models yet. Choose Add a model first."
@@ -161,6 +161,15 @@ func (m *model) homeItems() []item {
 		item{"Create a picture, video, speech, music or 3D model", func(m *model) tea.Cmd { m.action = ActionCreate; return tea.Quit }},
 		item{mode, func(m *model) tea.Cmd { return m.toggleMode() }},
 		item{"Engine: " + string(engines.Current(m.d)) + " (switch to the next installed one)", func(m *model) tea.Cmd { return m.nextEngine() }},
+	)
+	if engines.Current(m.d) == engines.Brutal && engines.HasANE() {
+		label := "Read long prompts on the Neural Engine"
+		if cfg, _ := m.d.LoadConfig(); cfg.ANE {
+			label = "Stop using the Neural Engine"
+		}
+		items = append(items, item{label, func(m *model) tea.Cmd { return m.toggleANE() }})
+	}
+	return append(items,
 		item{"Open the web interface", func(m *model) tea.Cmd { m.action = ActionWeb; return tea.Quit }},
 		item{"Open the app window", func(m *model) tea.Cmd { m.action = ActionApp; return tea.Quit }},
 		item{"Open Open WebUI", func(m *model) tea.Cmd { m.action = ActionWebUI; return tea.Quit }},
@@ -200,6 +209,24 @@ func (m *model) nextEngine() tea.Cmd {
 			return opMsg{err: err}
 		}
 		return opMsg{text: "Models now run on " + string(next) + ". Install others with usb-llms engine install omni|shimmy|python."}
+	}
+}
+
+func (m *model) toggleANE() tea.Cmd {
+	d := m.d
+	return func() tea.Msg {
+		cfg, err := d.LoadConfig()
+		if err != nil {
+			return opMsg{err: err}
+		}
+		cfg.ANE = !cfg.ANE
+		if err := d.SaveConfig(cfg); err != nil {
+			return opMsg{err: err}
+		}
+		if cfg.ANE {
+			return opMsg{text: "Long prompts are read on the Neural Engine. The first time takes a while, as the model is converted."}
+		}
+		return opMsg{text: "The Neural Engine is no longer used."}
 	}
 }
 

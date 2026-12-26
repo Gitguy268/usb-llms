@@ -73,7 +73,7 @@ const (
 	mistralrsRepo = "EricLBuehler/mistral.rs"
 	mistralrsTag  = "v0.9.5"
 	brutalRepo    = "Gitguy268/brutal-llm"
-	brutalTag     = "v0.2.0"
+	brutalTag     = "v0.3.1"
 	montyPin      = "pydantic-monty==1.7.0"
 	contextLen    = 8192
 )
@@ -436,6 +436,9 @@ func pyEnv(d *drive.Drive, online bool) []string {
 	)
 }
 
+// HasANE reports whether this computer has a Neural Engine: every Apple silicon Mac does.
+func HasANE() bool { return runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" }
+
 const deadProxy = "http://127.0.0.1:9"
 
 func engineEnv(d *drive.Drive, online bool) []string {
@@ -517,6 +520,7 @@ type State struct {
 	ID       string `json:"id"`
 	Online   bool   `json:"online"`
 	Hostname string `json:"hostname"`
+	ANE      bool   `json:"ane,omitempty"`
 	// Ours marks a Strata usb-llms started, so only that one is stopped.
 	Ours bool `json:"ours,omitempty"`
 }
@@ -593,7 +597,12 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		return connect(d, n)
 	}
 	online := d.Online()
-	if s, ok := Running(d, n); ok && s.Model == model && s.Online == online {
+	cfg, err := d.LoadConfig()
+	if err != nil {
+		return State{}, err
+	}
+	ane := n == Brutal && cfg.ANE && HasANE()
+	if s, ok := Running(d, n); ok && s.Model == model && s.Online == online && s.ANE == ane {
 		return s, nil
 	}
 	_ = Stop(d, n)
@@ -646,6 +655,11 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		args = []string{bin, "--token-source", "none", "serve", "--host", "127.0.0.1", "-p", strconv.Itoa(port), "--format", "gguf", "-m", filepath.Dir(gguf), "-f", filepath.Base(gguf)}
 	case Brutal:
 		args = []string{bin, "serve", "--model", gguf, "--port", strconv.Itoa(port), "--ctx", strconv.Itoa(contextLen)}
+		if ane {
+			args = append(args, "--ane")
+			// Core ML looks here instead of at HOME for the folder it caches in, which would be the computer's.
+			env = append(env, "CFFIXED_USER_HOME="+filepath.Join(d.EngineHome(), "engines"))
+		}
 	default:
 		return State{}, fmt.Errorf("%s isn't started here", n)
 	}
@@ -665,7 +679,7 @@ func Ensure(d *drive.Drive, n Name, model string) (State, error) {
 		return State{}, err
 	}
 	host, _ := os.Hostname()
-	s := State{PID: cmd.Process.Pid, Port: port, Model: model, ID: model, Online: online, Hostname: host}
+	s := State{PID: cmd.Process.Pid, Port: port, Model: model, ID: model, Online: online, Hostname: host, ANE: ane}
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	deadline := time.Now().Add(3 * time.Minute)

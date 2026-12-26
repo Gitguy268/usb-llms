@@ -79,6 +79,7 @@ header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; bord
 .menu { display: none; background: none; border: 1px solid var(--line); border-radius: 2px; padding: 2px 10px; }
 .picker { display: flex; align-items: center; gap: 8px; color: var(--ink-dim); font-size: 14px; min-width: 0; flex: 1; }
 .picker select { color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 2px; padding: 5px 8px; flex: 1; width: 100%; max-width: 420px; min-width: 0; font-family: var(--code); font-size: 13.5px; }
+#ane-picker { flex: none; }
 
 /* The write-protect slider from a storage card, with a status light. */
 .switch { margin-left: auto; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 4px; font: 700 15px/1 var(--heading); letter-spacing: .12em; text-transform: uppercase; min-width: 124px; }
