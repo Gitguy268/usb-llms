@@ -110,6 +110,8 @@ async function refreshStatus() {
   $("engine-text").textContent = s.engineInstalled ? `Engine ${s.engineVersion} on ${s.platform}` : `No engine for ${s.platform}`;
   $("chat-engine").replaceChildren(...(s.chatEngines || []).map((e) => el("option", { value: e.name, textContent: e.installed ? e.name : `${e.name} (not installed)`, title: e.about, disabled: !e.installed })));
   $("chat-engine").value = s.chatEngine || "ollama";
+  $("ane-picker").hidden = !(s.hasANE && s.chatEngine === "brutal");
+  $("ane").checked = s.ane;
   renderBar();
 }
 
@@ -302,9 +304,9 @@ $("add").addEventListener("submit", (e) => {
   $("progress-bar").style.display = "";
   if ($("spec").value.trim()) pull($("spec").value.trim());
 });
-$("chat-engine").onchange = async () => {
+$("chat-engine").onchange = $("ane").onchange = async () => {
   try {
-    await api("engine", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("chat-engine").value }) });
+    await api("engine", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("chat-engine").value, ane: $("ane").checked }) });
   } catch (err) {
     addMessage("error", err.message);
   }

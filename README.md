@@ -157,7 +157,7 @@ Ollama runs the models unless you choose another engine. The others read the sam
 | `python` | llama-cpp-python in a Python env on the drive, with faster-whisper and the [Monty](https://github.com/pydantic/monty) sandbox | 11443 |
 | `colibri` | [colibri](https://github.com/JustVugg/colibri) v2.4.0, made for very large MoE models streamed from disk. Its launcher is a Python script, so the computer needs Python 3 (or the drive's Python engine), and a Mac needs `brew install libomp` | 11444 |
 | `mistralrs` | [mistral.rs](https://github.com/EricLBuehler/mistral.rs) v0.9.5 (Rust), one program | 11445 |
-| `brutal` | [brutal-llm](https://github.com/Gitguy268/brutal-llm) v0.2.0 (Rust), one program. Llama, Qwen and a few MoE models, text only. It answers several requests at once and keeps each chat in memory, so going back to an earlier chat doesn't re-read it. No build for Linux on ARM | 11447 |
+| `brutal` | [brutal-llm](https://github.com/Gitguy268/brutal-llm) v0.3.1 (Rust), one program. Llama, Qwen and a few MoE models, text only. It answers several requests at once and keeps each chat in memory, so going back to an earlier chat doesn't re-read it. No build for Linux on ARM | 11447 |
 | `strata` | [Strata](https://github.com/Niko1221/Strata), with only its own Qwen packs (the smallest is tens of GB, so they don't go on the drive). usb-llms starts the Strata installed on the computer | 11446 |
 | `exo` | [exo](https://github.com/exo-explore/exo) with its own models. usb-llms connects to the exo app | 52415 |
 | `kt` | [ktransformers](https://github.com/kvcache-ai/ktransformers) with its own models, on Linux with an NVIDIA GPU. usb-llms connects to its server | 30000 |
@@ -170,6 +170,8 @@ usb-llms engine install omni    # online: put omni for this computer on the driv
 usb-llms engine use omni
 usb-llms engine use exo mlx-community/Llama-3.2-1B-Instruct-4bit   # an engine with its own models, and which one
 ```
+
+On an Apple silicon Mac, `usb-llms engine ane on` lets `brutal` read long prompts on the Neural Engine; the GPU still writes the answer. The web and terminal interfaces show the same switch while `brutal` is chosen. The first time, the model is converted in the background, which puts a second copy of it on the drive (about 0.8 GB for Qwen3 0.6B). Models that are too small to gain or too big for the computer's memory stay on the GPU. A drive that already has brutal-llm 0.2.0 needs `usb-llms engine install brutal` once more.
 
 The web interface has an Engine menu next to the model, and the terminal interface an Engine line. With the Python engine installed, Python code in a reply gets a Run button that runs it in Monty's sandbox, with no access to files, the network or other programs. Set `HF_TOKEN` or `GITHUB_TOKEN` for gated or private models and to get around GitHub's rate limit.
 

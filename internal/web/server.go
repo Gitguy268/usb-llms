@@ -146,6 +146,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		"engineRunning": running, "enginePort": st.Port, "freeBytes": free, "ramBytes": sys.RAMBytes(),
 		"remotes": len(cfg.Remotes), "webuiInstalled": webui.Installed(s.Drive), "webuiPort": webui.Port,
 		"chatEngine": engines.Current(s.Drive), "chatEngines": engineList(s.Drive),
+		"hasANE": engines.HasANE(), "ane": cfg.ANE,
 	})
 }
 
@@ -162,6 +163,7 @@ func engineList(d *drive.Drive) []map[string]any {
 func (s *Server) setEngine(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name string `json:"name"`
+		ANE  *bool  `json:"ane"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, err)
@@ -183,11 +185,14 @@ func (s *Server) setEngine(w http.ResponseWriter, r *http.Request) {
 	if n == engines.Ollama {
 		cfg.Engine = ""
 	}
+	if in.ANE != nil {
+		cfg.ANE = *in.ANE
+	}
 	if err := s.Drive.SaveConfig(cfg); err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, map[string]any{"engine": n})
+	writeJSON(w, map[string]any{"engine": n, "ane": cfg.ANE})
 }
 
 // runPython runs a snippet from a reply in the Monty sandbox: no files, network or processes.

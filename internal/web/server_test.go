@@ -17,6 +17,25 @@ import (
 	"github.com/Gitguy268/usb-llms/internal/engine"
 )
 
+func TestNeuralEngineSwitch(t *testing.T) {
+	d := liveDrive(t, nil)
+	h := (&Server{Drive: d}).Handler()
+	set := func(body string) bool {
+		t.Helper()
+		if w := do(h, "POST", "/api/engine", body, nil); w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+		cfg, _ := d.LoadConfig()
+		return cfg.ANE
+	}
+	if !set(`{"name":"brutal","ane":true}`) || !set(`{"name":"ollama"}`) {
+		t.Error("ane should be on, and stay on when a request leaves it out")
+	}
+	if set(`{"name":"brutal","ane":false}`) {
+		t.Error("ane should be off")
+	}
+}
+
 // liveDrive makes the drive believe an engine is running, backed by a fake.
 func liveDrive(t *testing.T, reply []string) *drive.Drive {
 	t.Helper()
